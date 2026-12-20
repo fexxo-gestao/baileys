@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 process.env.LEDGER_PATH = new URL('../upstream-ported.json', import.meta.url).pathname
 const { classify, renderBody } = await import('./upstream-fixes.mjs')
+const portedCount = Object.keys(JSON.parse(readFileSync(process.env.LEDGER_PATH, 'utf8')).ported).length
 
 const pr = (number, title) => ({
 	number,
@@ -53,5 +55,5 @@ test('the body lists priorities first with link, files and reason, and keeps por
 	assert.match(body, /src\/Socket\/socket\.ts/)
 	assert.match(body, /Prioridade.*\(1\)/)
 	assert.match(body, /Outras correções.*\(1\)/)
-	assert.match(body, /3 já estão portados/)
+	assert.ok(body.includes(`${portedCount} já estão portados`))
 })

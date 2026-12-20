@@ -1,0 +1,79 @@
+# The upstream repo is a pnpm monorepo and `baileys` depends on its siblings via
+# `workspace:^`, so it can't be installed from git directly. This publishes the
+# packed package (workspace deps resolved to their npm versions, no build
+# scripts) to the `dist` branch; consumers pin a `dist` commit:
+#   "baileys": "git+ssh://git@github.com/fexxo-gestao/baileys.git#<dist sha>"
+name: Dist
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dist
+  cancel-in-progress: false
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          node-version: 22.x
+
+      - name: Build
+        run: pnpm build
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          pnpm --filter baileys pack --pack-destination "$RUNNER_TEMP/pack"
+          tar -xzf "$RUNNER_TEMP"/pack/baileys-*.tgz -C "$RUNNER_TEMP/pack"
+          node -e "
+            const fs = require('fs')
+            const file = process.env.RUNNER_TEMP + '/pack/package/package.json'
+            const pkg = JSON.parse(fs.readFileSync(file, 'utf8'))
+            for (const dep of Object.values(pkg.dependencies || {})) {
+              if (String(dep).startsWith('workspace:')) throw new Error('unresolved workspace dependency')
+            }
+            for (const script of ['prepare', 'prepack', 'postpack', 'install', 'postinstall']) delete pkg.scripts?.[script]
+            fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n')
+          "
+
+      - name: Publish to the dist branch
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          VERSION=$(node -p "require('$RUNNER_TEMP/pack/package/package.json').version")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin dist >/dev/null; then
+            git fetch origin dist
+            git worktree add "$RUNNER_TEMP/dist" origin/dist
+            git -C "$RUNNER_TEMP/dist" checkout -B dist
+          else
+            git worktree add --detach "$RUNNER_TEMP/dist"
+            git -C "$RUNNER_TEMP/dist" checkout --orphan dist
+          fi
+          cd "$RUNNER_TEMP/dist"
+          git rm -rq --ignore-unmatch .
+          cp -a "$RUNNER_TEMP/pack/package/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "dist already matches $SOURCE_SHA"
+            exit 0
+          fi
+          git commit -q -m "dist: baileys $VERSION from $SOURCE_SHA"
+          git push origin dist
+          echo "dist commit: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
