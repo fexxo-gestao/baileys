@@ -1,5 +1,5 @@
-import { EventEmitter } from 'events'
 import { jest } from '@jest/globals'
+import { EventEmitter } from 'events'
 import P from 'pino'
 import type { BinaryNode } from '../../WABinary'
 
