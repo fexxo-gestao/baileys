@@ -44,9 +44,7 @@ describe('offline catch-up batches', () => {
 	it('asks for the first batch of 100 when WhatsApp announces the backlog', async () => {
 		const { catchUp, requests } = setup()
 		await catchUp.start()
-		expect(requests).toEqual([
-			{ tag: 'ib', attrs: {}, content: [{ tag: 'offline_batch', attrs: { count: '100' } }] }
-		])
+		expect(requests).toEqual([{ tag: 'ib', attrs: {}, content: [{ tag: 'offline_batch', attrs: { count: '100' } }] }])
 		catchUp.stop()
 	})
 
