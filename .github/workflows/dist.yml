@@ -67,7 +67,7 @@ jobs:
             git -C "$RUNNER_TEMP/dist" checkout --orphan dist
           fi
           cd "$RUNNER_TEMP/dist"
-          git rm -rq --ignore-unmatch .
+          git rm -rqf --ignore-unmatch .
           cp -a "$RUNNER_TEMP/pack/package/." .
           git add -A
           if git diff --cached --quiet; then
