@@ -1,0 +1,16 @@
+{
+	"upstream": "WhiskeySockets/Baileys",
+	"baseline": "2026-07-29T01:14:09Z",
+	"baselineLabel": "v7.0.0-rc14 (base do fork)",
+	"issueTitle": "Correções do Baileys oficial ainda não portadas",
+	"ported": {
+		"2883": "fexxo-gestao/baileys#2",
+		"2958": "fexxo-gestao/baileys#2",
+		"3014": "fexxo-gestao/baileys#1"
+	},
+	"handledIssues": {
+		"2858": "fexxo-gestao/baileys#2",
+		"2954": "fexxo-gestao/baileys#1"
+	},
+	"ignored": {}
+}
