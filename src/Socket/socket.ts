@@ -61,6 +61,7 @@ import { BinaryInfo } from '../WAM/BinaryInfo.js'
 import { USyncQuery, USyncUser } from '../WAUSync/'
 import { WebSocketClient } from './Client'
 import { executeWMexQuery } from './mex.js'
+import { makeOfflineCatchUp } from './offline-catch-up.js'
 
 /**
  * Connects to WA servers and performs:
@@ -391,6 +392,12 @@ export const makeSocket = (config: SocketConfig) => {
 	let keepAliveReq: NodeJS.Timeout
 	let qrTimer: NodeJS.Timeout
 	let closed = false
+	const offlineCatchUp = makeOfflineCatchUp({
+		sendBatchRequest: sendNode,
+		connectionUsable: () => !closed && ws.isOpen,
+		onRequestFailed: error => logger.warn({ error }, 'failed to request offline batch'),
+		onNextBatch: received => logger.debug({ received }, 'requesting next offline batch')
+	})
 
 	const socketEndHandlers: Array<(error: Error | undefined) => void | Promise<void>> = []
 
@@ -590,6 +597,10 @@ export const makeSocket = (config: SocketConfig) => {
 			// reset ping timeout
 			lastDateRecv = new Date()
 
+			if (!(frame instanceof Uint8Array)) {
+				offlineCatchUp.noteStanza(frame)
+			}
+
 			let anyTriggered = false
 
 			anyTriggered = ws.emit('frame', frame)
@@ -635,6 +646,7 @@ export const makeSocket = (config: SocketConfig) => {
 
 		clearInterval(keepAliveReq)
 		clearTimeout(qrTimer)
+		offlineCatchUp.stop()
 
 		ws.removeAllListeners('close')
 		ws.removeAllListeners('open')
@@ -1005,11 +1017,7 @@ export const makeSocket = (config: SocketConfig) => {
 
 	ws.on('CB:ib,,offline_preview', async (node: BinaryNode) => {
 		logger.info('offline preview received', JSON.stringify(node))
-		await sendNode({
-			tag: 'ib',
-			attrs: {},
-			content: [{ tag: 'offline_batch', attrs: { count: '100' } }]
-		})
+		await offlineCatchUp.start()
 	})
 
 	ws.on('CB:ib,,edge_routing', (node: BinaryNode) => {
@@ -1035,6 +1043,7 @@ export const makeSocket = (config: SocketConfig) => {
 
 	// called when all offline notifs are handled
 	ws.on('CB:ib,,offline', (node: BinaryNode) => {
+		offlineCatchUp.stop()
 		const child = getBinaryNodeChild(node, 'offline')
 		const offlineNotifs = +(child?.attrs.count || 0)
 
