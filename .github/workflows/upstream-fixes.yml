@@ -1,0 +1,45 @@
+name: Upstream fixes
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Só imprime a lista, sem mexer na issue'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/scripts/upstream-fixes*.mjs'
+      - '.github/upstream-ported.json'
+      - '.github/workflows/upstream-fixes.yml'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-fixes
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Test the classifier
+        run: node --test .github/scripts/upstream-fixes.test.mjs
+
+      - name: Update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+        run: node .github/scripts/upstream-fixes.mjs
