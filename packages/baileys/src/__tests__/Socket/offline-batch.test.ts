@@ -256,3 +256,24 @@ describe('offline catch-up batches', () => {
 		}
 	})
 })
+
+describe('fexxo regressions', () => {
+	it('BUG-FIX: a backlog over 100 keeps being pulled until the end, so the session never goes deaf after a reconnect', async () => {
+		const { receive, batchRequests, teardown } = await setup()
+		try {
+			await receive([offlinePreview])
+			await receive(offlineBatch(100))
+			await receive(offlineBatch(100, 100))
+			await receive(offlineBatch(100, 200))
+			await receive([...offlineBatch(45, 300), offlineEnd])
+			expect(await batchRequests()).toBe(4)
+
+			await receive([
+				{ tag: 'notification', attrs: { id: 'live-after', from: 's.whatsapp.net', type: 'unknown-test' } }
+			])
+			expect(await batchRequests()).toBe(4)
+		} finally {
+			await teardown()
+		}
+	})
+})
