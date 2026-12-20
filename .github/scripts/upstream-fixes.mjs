@@ -60,8 +60,29 @@ const shortFiles = files => {
 
 const known = number => ledger.ported[number] || ledger.ignored[number] || ledger.handledIssues[number]
 
+const listMergedSince = baseline => {
+	const merged = []
+	for (let page = 1; page <= 30; page++) {
+		const batch = gh(`repos/${upstream}/pulls`, {
+			state: 'closed',
+			sort: 'updated',
+			direction: 'desc',
+			per_page: '100',
+			page: String(page)
+		})
+		for (const pr of batch) {
+			if (pr.merged_at && pr.merged_at >= baseline) merged.push({ ...pr, closed_at: pr.merged_at })
+		}
+
+		if (batch.length < 100 || batch[batch.length - 1].updated_at < baseline) break
+	}
+
+	return merged
+}
+
 const collectMergedPrs = () => {
-	const prs = searchAll(`repo:${upstream} is:pr is:merged merged:>=${ledger.baseline.slice(0, 10)}`)
+	const prs = listMergedSince(ledger.baseline)
+	if (!prs.length) throw new Error(`no merged upstream PRs found since ${ledger.baseline}; refusing to publish an empty list`)
 	const rows = []
 	for (const pr of prs) {
 		if (known(pr.number)) continue
